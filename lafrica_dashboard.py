@@ -52,7 +52,6 @@ def status_progress(value):
 
 @st.cache_data
 def load_overview(path: str):
-    """Load & combine all sheets of the Overview workbook."""
     sheets = pd.read_excel(path, sheet_name=None)
     if not sheets:
         return pd.DataFrame()
@@ -62,7 +61,6 @@ def load_overview(path: str):
 
 @st.cache_data
 def load_master(path: str):
-    """Load Master sheet."""
     df = pd.read_excel(path, sheet_name="Master")
     df = coerce_dates(df, ["Start Date","Finish Date"])
     return df
@@ -74,40 +72,45 @@ def pick_sector_column(df):
     return None
 
 def filter_by_sector(df, sector_key, sector_col):
-    if df is None or df.empty or sector_col is None: 
+    if df is None or df.empty or sector_col is None:
         return df.head(0)
     mask = df[sector_col].astype(str).str.lower().str.contains(sector_key.lower(), na=False)
     sub = df[mask].copy()
     return sub if not sub.empty else df.head(0)
 
-def apply_filters_inline(df, key_prefix=""):
-    """Render filters inside the tab; return filtered df."""
+def apply_filters_sidebar(df, sector_key=""):
+    """Render filters in the sidebar, with unique keys per sector/tab."""
     if df is None or df.empty:
         return df
-    with st.expander("Filters", expanded=False):
-        c = st.columns(5)
-        # Status
-        sel_status = c[0].multiselect("Status", unique_clean(df["Status"]) if "Status" in df.columns else [], key=f"{key_prefix}_status")
-        # Team
-        sel_team = c[1].multiselect("Team", unique_clean(df["Team"]) if "Team" in df.columns else [], key=f"{key_prefix}_team")
-        # Region
-        sel_region = c[2].multiselect("Region", unique_clean(df["Region"]) if "Region" in df.columns else [], key=f"{key_prefix}_region")
-        # Department
-        sel_dept = c[3].multiselect("Department", unique_clean(df["Department"]) if "Department" in df.columns else [], key=f"{key_prefix}_dept")
-        # Priority
-        sel_prio = c[4].multiselect("Priority", unique_clean(df["Priority"]) if "Priority" in df.columns else [], key=f"{key_prefix}_prio")
 
-        # Date range (Start/Finish) — try Master schema first, else Overview schema
+    prefix = sector_key.replace(" ", "_").lower()
+    with st.sidebar:
+        st.markdown(f"### Filters — {sector_key if sector_key else 'Overview'}")
+
+        # Top row: Status / Team / Region
+        sel_status = st.multiselect("Status", unique_clean(df["Status"]) if "Status" in df.columns else [],
+                                    key=f"{prefix}_status")
+        sel_team = st.multiselect("Team", unique_clean(df["Team"]) if "Team" in df.columns else [],
+                                  key=f"{prefix}_team")
+        sel_region = st.multiselect("Region", unique_clean(df["Region"]) if "Region" in df.columns else [],
+                                    key=f"{prefix}_region")
+
+        # Second row: Department / Priority
+        sel_dept = st.multiselect("Department", unique_clean(df["Department"]) if "Department" in df.columns else [],
+                                  key=f"{prefix}_dept")
+        sel_prio = st.multiselect("Priority", unique_clean(df["Priority"]) if "Priority" in df.columns else [],
+                                  key=f"{prefix}_prio")
+
+        # Date range (works with either Master or Overview schema)
         if "Start Date" in df.columns and ("Finish Date" in df.columns or "End Date" in df.columns):
-            st1, st2, st3 = st.columns([2,2,1])
             start_col = "Start Date"
             end_col = "Finish Date" if "Finish Date" in df.columns else "End Date"
             min_date = pd.to_datetime(df[start_col]).min()
             max_date = pd.to_datetime(df[end_col]).max()
             dr = None
             if pd.notna(min_date) and pd.notna(max_date):
-                dr = st1.date_input("Date Range", value=(min_date.date(), max_date.date()), key=f"{key_prefix}_dr")
-            overdue_only = st2.checkbox("Overdue only", key=f"{key_prefix}_overdue")
+                dr = st.date_input("Date Range", value=(min_date.date(), max_date.date()), key=f"{prefix}_dr")
+            overdue_only = st.checkbox("Overdue only", key=f"{prefix}_overdue")
         else:
             dr = None; overdue_only = False
 
@@ -217,10 +220,6 @@ def progress_list(df):
         st.progress(min(max(pct, 0.0), 1.0))
 
 def burndown_from_master(df_master_sector, title="Burndown (Planned vs Actual)"):
-    """
-    Planned: tasks remaining over time using planned Finish Date.
-    Actual: tasks remaining using actual completion (Status=Complete, use Finish Date; else remaining).
-    """
     if df_master_sector is None or df_master_sector.empty:
         st.info("No master data for burndown.")
         return
@@ -235,7 +234,6 @@ def burndown_from_master(df_master_sector, title="Burndown (Planned vs Actual)")
         st.info("Not enough dates to compute burndown.")
         return
 
-    # Daily timeline (keep it light by sampling every 3 days if long)
     days = (end - start).days
     step = 1 if days <= 90 else 3
     timeline = [start + timedelta(days=i) for i in range(0, days + 1, step)]
@@ -246,7 +244,6 @@ def burndown_from_master(df_master_sector, title="Burndown (Planned vs Actual)")
         return total - planned_done
 
     def actual_remaining(day):
-        # Count tasks that are actually completed (Status complete) with Finish Date <= day
         if "Status" in df.columns:
             done_mask = df["Status"].astype(str).str.lower().isin(["complete","completed","done"])
             done_by_day = (done_mask & (df["Finish Date"] <= day)).sum()
@@ -292,26 +289,28 @@ tabs = st.tabs([
 # ========= OVERVIEW TAB =========
 with tabs[0]:
     st.title("📊 Overview – All Projects")
-    # KPIs
+
+    # Sidebar filters for Overview (optional, uses combined data)
+    filtered_overall = apply_filters_sidebar(df_overview, sector_key="Overview")
+
     c1, c2, c3, c4 = st.columns(4)
-    total = len(df_overview)
-    completed = len(df_overview[df_overview.get("Status", pd.Series()).astype(str).str.lower().isin(["complete","completed","done"])])
-    inprog = len(df_overview[df_overview.get("Status", pd.Series()).astype(str).str.lower().eq("in progress")])
-    notstart = len(df_overview[df_overview.get("Status", pd.Series()).astype(str).str.lower().eq("not started")])
+    total = len(filtered_overall)
+    completed = len(filtered_overall[filtered_overall.get("Status", pd.Series()).astype(str).str.lower().isin(["complete","completed","done"])])
+    inprog = len(filtered_overall[filtered_overall.get("Status", pd.Series()).astype(str).str.lower().eq("in progress")])
+    notstart = len(filtered_overall[filtered_overall.get("Status", pd.Series()).astype(str).str.lower().eq("not started")])
     c1.metric("Total Activities", total)
     c2.metric("Completed", completed)
     c3.metric("In Progress", inprog)
     c4.metric("Not Started", notstart)
 
-    # Charts
     st.markdown("### Status Distribution")
-    status_pie(df_overview)
+    status_pie(filtered_overall)
 
     st.markdown("### Weekly Starts & Finishes")
-    weekly_starts_finishes(df_overview)
+    weekly_starts_finishes(filtered_overall)
 
     st.markdown("### Gantt Timeline (Overview)")
-    gantt_chart(df_overview, task_col="Task")
+    gantt_chart(filtered_overall, task_col="Task")
 
 # ========= SHARED SECTOR RENDERER =========
 def render_sector(sector_label: str, pretty_title: str):
@@ -321,9 +320,9 @@ def render_sector(sector_label: str, pretty_title: str):
     df_o = filter_by_sector(df_overview, sector_label, sector_col_overview)
     df_m = filter_by_sector(df_master, sector_label, sector_col_master)
 
-    # Filters (on Master first; if empty, fall back to Overview)
+    # Sidebar filters (use Master slice if available, else Overview slice)
     base_for_filters = df_m if df_m is not None and not df_m.empty else df_o
-    filtered = apply_filters_inline(base_for_filters, key_prefix=sector_label.replace(" ", "_").lower())
+    filtered = apply_filters_sidebar(base_for_filters, sector_key=sector_label)
 
     # KPIs
     c1, c2, c3, c4 = st.columns(4)
@@ -344,24 +343,28 @@ def render_sector(sector_label: str, pretty_title: str):
     weekly_starts_finishes(filtered)
 
     st.markdown("### Sector Timeline (Gantt)")
-    # Prefer Overview for Gantt (usually has End Date); else use filtered (Master)
     gantt_source = df_o if df_o is not None and not df_o.empty else filtered
     gantt_chart(gantt_source, task_col="Task")
 
-    # Grouped bar (Team/Region/Department)
     st.markdown("### Grouped View")
-    gcol = st.selectbox("Group by", [c for c in ["Team","Region","Department"] if c in filtered.columns], index=0 if "Team" in filtered.columns else 0)
-    group_bar(filtered, by=gcol, title_prefix="Tasks by ")
+    options = [c for c in ["Team","Region","Department"] if c in filtered.columns]
+    if options:
+        gcol = st.selectbox(
+            "Group by",
+            options,
+            index=0,
+            key=f"groupby_{sector_label.replace(' ','_').lower()}"
+        )
+        group_bar(filtered, by=gcol, title_prefix="Tasks by ")
+    else:
+        st.info("No Team/Region/Department columns to group.")
 
-    # Burndown from Master
     st.markdown("### Burndown (Planned vs Actual)")
     burndown_from_master(df_m)
 
-    # Progress list
     st.markdown("---")
     progress_list(filtered)
 
-    # Detailed table
     st.markdown("### Detailed Table")
     st.dataframe(filtered, use_container_width=True)
 
