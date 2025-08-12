@@ -3,6 +3,7 @@ import pandas as pd
 import plotly.express as px
 from datetime import datetime, timedelta
 from PIL import Image
+from io import BytesIO
 
 # ========= PAGE CONFIG =========
 st.set_page_config(layout="wide", page_title="LAFRICA Dashboard")
@@ -78,68 +79,13 @@ def filter_by_sector(df, sector_key, sector_col):
     sub = df[mask].copy()
     return sub if not sub.empty else df.head(0)
 
-def apply_filters_sidebar(df, sector_key=""):
-    """Render filters in the sidebar, with unique keys per sector/tab."""
-    if df is None or df.empty:
-        return df
-
-    prefix = sector_key.replace(" ", "_").lower()
-    with st.sidebar:
-        st.markdown(f"### Filters — {sector_key if sector_key else 'Overview'}")
-
-        # Top row: Status / Team / Region
-        sel_status = st.multiselect("Status", unique_clean(df["Status"]) if "Status" in df.columns else [],
-                                    key=f"{prefix}_status")
-        sel_team = st.multiselect("Team", unique_clean(df["Team"]) if "Team" in df.columns else [],
-                                  key=f"{prefix}_team")
-        sel_region = st.multiselect("Region", unique_clean(df["Region"]) if "Region" in df.columns else [],
-                                    key=f"{prefix}_region")
-
-        # Second row: Department / Priority
-        sel_dept = st.multiselect("Department", unique_clean(df["Department"]) if "Department" in df.columns else [],
-                                  key=f"{prefix}_dept")
-        sel_prio = st.multiselect("Priority", unique_clean(df["Priority"]) if "Priority" in df.columns else [],
-                                  key=f"{prefix}_prio")
-
-        # Date range (works with either Master or Overview schema)
-        if "Start Date" in df.columns and ("Finish Date" in df.columns or "End Date" in df.columns):
-            start_col = "Start Date"
-            end_col = "Finish Date" if "Finish Date" in df.columns else "End Date"
-            min_date = pd.to_datetime(df[start_col]).min()
-            max_date = pd.to_datetime(df[end_col]).max()
-            dr = None
-            if pd.notna(min_date) and pd.notna(max_date):
-                dr = st.date_input("Date Range", value=(min_date.date(), max_date.date()), key=f"{prefix}_dr")
-            overdue_only = st.checkbox("Overdue only", key=f"{prefix}_overdue")
-        else:
-            dr = None; overdue_only = False
-
-    out = df.copy()
-    if "Status" in out.columns and sel_status:
-        out = out[out["Status"].astype(str).str.strip().isin(sel_status)]
-    if "Team" in out.columns and sel_team:
-        out = out[out["Team"].astype(str).str.strip().isin(sel_team)]
-    if "Region" in out.columns and sel_region:
-        out = out[out["Region"].astype(str).str.strip().isin(sel_region)]
-    if "Department" in out.columns and sel_dept:
-        out = out[out["Department"].astype(str).str.strip().isin(sel_dept)]
-    if "Priority" in out.columns and sel_prio:
-        out = out[out["Priority"].astype(str).str.strip().isin(sel_prio)]
-
-    if dr and isinstance(dr, tuple) and len(dr) == 2:
-        start, finish = pd.to_datetime(dr[0]), pd.to_datetime(dr[1])
-        end_col = "Finish Date" if "Finish Date" in out.columns else ("End Date" if "End Date" in out.columns else None)
-        if end_col:
-            m1 = (out["Start Date"] >= start) | out["Start Date"].isna()
-            m2 = (out[end_col] <= finish) | out[end_col].isna()
-            out = out[m1 & m2]
-
-    if overdue_only:
-        end_col = "Finish Date" if "Finish Date" in out.columns else ("End Date" if "End Date" in out.columns else None)
-        if end_col:
-            today = pd.to_datetime("today").normalize()
-            out = out[out[end_col] < today]
-    return out
+@st.cache_data
+def df_to_excel_bytes(df: pd.DataFrame, sheet_name: str = "Data") -> bytes:
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        df.to_excel(writer, index=False, sheet_name=sheet_name)
+    output.seek(0)
+    return output.read()
 
 def status_pie(df, title="Project Status Breakdown"):
     if df is None or df.empty or "Status" not in df.columns:
@@ -275,6 +221,114 @@ except Exception as e:
 sector_col_overview = pick_sector_column(df_overview)
 sector_col_master = pick_sector_column(df_master)
 
+# ========= ONE GLOBAL SIDEBAR FILTER (applies to ALL tabs) =========
+def build_global_filter_options(df_o: pd.DataFrame, df_m: pd.DataFrame):
+    def u(col):
+        vals = []
+        if col in df_o.columns: vals.append(df_o[col])
+        if col in df_m.columns: vals.append(df_m[col])
+        if not vals: return []
+        return unique_clean(pd.concat(vals, ignore_index=True))
+    opts = {
+        "Status": u("Status"),
+        "Team": u("Team"),
+        "Region": u("Region"),
+        "Department": u("Department"),
+        "Priority": u("Priority"),
+    }
+    # Date bounds
+    start_min = pd.Series([], dtype="datetime64[ns]")
+    if "Start Date" in df_o.columns: start_min = pd.concat([start_min, df_o["Start Date"]])
+    if "Start Date" in df_m.columns: start_min = pd.concat([start_min, df_m["Start Date"]])
+    start_min = pd.to_datetime(start_min, errors="coerce").min()
+    end_max = pd.Series([], dtype="datetime64[ns]")
+    if "End Date" in df_o.columns: end_max = pd.concat([end_max, df_o["End Date"]])
+    if "Finish Date" in df_m.columns: end_max = pd.concat([end_max, df_m["Finish Date"]])
+    end_max = pd.to_datetime(end_max, errors="coerce").max()
+    return opts, start_min, end_max
+
+def render_global_filters(df_o: pd.DataFrame, df_m: pd.DataFrame):
+    opts, start_min, end_max = build_global_filter_options(df_o, df_m)
+    with st.sidebar:
+        st.markdown("### 🔎 Global Filters (apply to all tabs)")
+        sel_status = st.multiselect("Status", opts["Status"], key="global_status")
+        sel_team = st.multiselect("Team", opts["Team"], key="global_team")
+        sel_region = st.multiselect("Region", opts["Region"], key="global_region")
+        sel_dept = st.multiselect("Department", opts["Department"], key="global_dept")
+        sel_prio = st.multiselect("Priority", opts["Priority"], key="global_prio")
+
+        if pd.notna(start_min) and pd.notna(end_max):
+            dr = st.date_input("Date Range", value=(start_min.date(), end_max.date()), key="global_daterange")
+        else:
+            dr = None
+        overdue_only = st.checkbox("Overdue only", key="global_overdue")
+
+        # Download: all data after global filters (combined)
+        st.markdown("---")
+        st.caption("Download the globally filtered dataset")
+    return {
+        "status": sel_status,
+        "team": sel_team,
+        "region": sel_region,
+        "dept": sel_dept,
+        "prio": sel_prio,
+        "daterange": dr,
+        "overdue": overdue_only,
+    }
+
+def apply_global_filters(df: pd.DataFrame, sel: dict):
+    if df is None or df.empty:
+        return df
+    out = df.copy()
+    if "Status" in out.columns and sel["status"]:
+        out = out[out["Status"].astype(str).str.strip().isin(sel["status"])]
+    if "Team" in out.columns and sel["team"]:
+        out = out[out["Team"].astype(str).str.strip().isin(sel["team"])]
+    if "Region" in out.columns and sel["region"]:
+        out = out[out["Region"].astype(str).str.strip().isin(sel["region"])]
+    if "Department" in out.columns and sel["dept"]:
+        out = out[out["Department"].astype(str).str.strip().isin(sel["dept"])]
+    if "Priority" in out.columns and sel["prio"]:
+        out = out[out["Priority"].astype(str).str.strip().isin(sel["prio"])]
+
+    dr = sel["daterange"]
+    if dr and isinstance(dr, tuple) and len(dr) == 2:
+        start, finish = pd.to_datetime(dr[0]), pd.to_datetime(dr[1])
+        start_col = "Start Date" if "Start Date" in out.columns else None
+        end_col = "Finish Date" if "Finish Date" in out.columns else ("End Date" if "End Date" in out.columns else None)
+        if start_col and end_col:
+            m1 = (out[start_col] >= start) | out[start_col].isna()
+            m2 = (out[end_col] <= finish) | out[end_col].isna()
+            out = out[m1 & m2]
+
+    if sel["overdue"]:
+        end_col = "Finish Date" if "Finish Date" in out.columns else ("End Date" if "End Date" in out.columns else None)
+        if end_col:
+            today = pd.to_datetime("today").normalize()
+            out = out[out[end_col] < today]
+    return out
+
+# Render once, apply everywhere
+_global_sel = render_global_filters(df_overview, df_master)
+filtered_overview_global = apply_global_filters(df_overview, _global_sel)
+filtered_master_global = apply_global_filters(df_master, _global_sel)
+
+# Global download (combined)
+with st.sidebar:
+    try:
+        combined = pd.concat([filtered_overview_global.assign(_source="Overview"),
+                              filtered_master_global.assign(_source="Master")], ignore_index=True)
+    except Exception:
+        combined = filtered_overview_global.copy()
+    bytes_all = df_to_excel_bytes(combined, sheet_name="Filtered_All")
+    st.download_button(
+        "⬇️ Download filtered (ALL tabs)",
+        data=bytes_all,
+        file_name=f"lafrica_filtered_all_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        key="dl_all_filtered"
+    )
+
 # ========= TABS =========
 tabs = st.tabs([
     "📊 Overview",
@@ -289,65 +343,68 @@ tabs = st.tabs([
 # ========= OVERVIEW TAB =========
 with tabs[0]:
     st.title("📊 Overview – All Projects")
-
-    # Sidebar filters for Overview (optional, uses combined data)
-    filtered_overall = apply_filters_sidebar(df_overview, sector_key="Overview")
+    dfO = filtered_overview_global
 
     c1, c2, c3, c4 = st.columns(4)
-    total = len(filtered_overall)
-    completed = len(filtered_overall[filtered_overall.get("Status", pd.Series()).astype(str).str.lower().isin(["complete","completed","done"])])
-    inprog = len(filtered_overall[filtered_overall.get("Status", pd.Series()).astype(str).str.lower().eq("in progress")])
-    notstart = len(filtered_overall[filtered_overall.get("Status", pd.Series()).astype(str).str.lower().eq("not started")])
+    total = len(dfO)
+    completed = len(dfO[dfO.get("Status", pd.Series()).astype(str).str.lower().isin(["complete","completed","done"])])
+    inprog = len(dfO[dfO.get("Status", pd.Series()).astype(str).str.lower().eq("in progress")])
+    notstart = len(dfO[dfO.get("Status", pd.Series()).astype(str).str.lower().eq("not started")])
     c1.metric("Total Activities", total)
     c2.metric("Completed", completed)
     c3.metric("In Progress", inprog)
     c4.metric("Not Started", notstart)
 
     st.markdown("### Status Distribution")
-    status_pie(filtered_overall)
+    status_pie(dfO)
 
     st.markdown("### Weekly Starts & Finishes")
-    weekly_starts_finishes(filtered_overall)
+    weekly_starts_finishes(dfO)
 
     st.markdown("### Gantt Timeline (Overview)")
-    gantt_chart(filtered_overall, task_col="Task")
+    gantt_chart(dfO, task_col="Task")
+
+    # Download (Overview after global filters)
+    dl_bytes = df_to_excel_bytes(dfO, sheet_name="Overview_Filtered")
+    st.download_button(
+        "⬇️ Download Overview (filtered)",
+        data=dl_bytes,
+        file_name=f"lafrica_overview_filtered_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        key="dl_overview_filtered"
+    )
 
 # ========= SHARED SECTOR RENDERER =========
 def render_sector(sector_label: str, pretty_title: str):
     st.header(pretty_title)
 
-    # Slice Overview + Master for this sector
-    df_o = filter_by_sector(df_overview, sector_label, sector_col_overview)
-    df_m = filter_by_sector(df_master, sector_label, sector_col_master)
+    df_o = filter_by_sector(filtered_overview_global, sector_label, sector_col_overview)
+    df_m = filter_by_sector(filtered_master_global, sector_label, sector_col_master)
 
-    # Sidebar filters (use Master slice if available, else Overview slice)
-    base_for_filters = df_m if df_m is not None and not df_m.empty else df_o
-    filtered = apply_filters_sidebar(base_for_filters, sector_key=sector_label)
-
-    # KPIs
+    # KPIs use Master slice if available, else Overview slice
+    base = df_m if df_m is not None and not df_m.empty else df_o
     c1, c2, c3, c4 = st.columns(4)
-    total = len(filtered)
-    completed = len(filtered[filtered.get("Status", pd.Series()).astype(str).str.lower().isin(["complete","completed","done"])])
-    inprog = len(filtered[filtered.get("Status", pd.Series()).astype(str).str.lower().eq("in progress")])
-    notstart = len(filtered[filtered.get("Status", pd.Series()).astype(str).str.lower().eq("not started")])
+    total = len(base)
+    completed = len(base[base.get("Status", pd.Series()).astype(str).str.lower().isin(["complete","completed","done"])])
+    inprog = len(base[base.get("Status", pd.Series()).astype(str).str.lower().eq("in progress")])
+    notstart = len(base[base.get("Status", pd.Series()).astype(str).str.lower().eq("not started")])
     c1.metric("Activities", total)
     c2.metric("Completed", completed)
     c3.metric("In Progress", inprog)
     c4.metric("Not Started", notstart)
 
-    # Charts
     st.markdown("### Status Distribution")
-    status_pie(filtered)
+    status_pie(base)
 
     st.markdown("### Weekly Starts & Finishes")
-    weekly_starts_finishes(filtered)
+    weekly_starts_finishes(base)
 
     st.markdown("### Sector Timeline (Gantt)")
-    gantt_source = df_o if df_o is not None and not df_o.empty else filtered
+    gantt_source = df_o if df_o is not None and not df_o.empty else base
     gantt_chart(gantt_source, task_col="Task")
 
     st.markdown("### Grouped View")
-    options = [c for c in ["Team","Region","Department"] if c in filtered.columns]
+    options = [c for c in ["Team","Region","Department"] if c in base.columns]
     if options:
         gcol = st.selectbox(
             "Group by",
@@ -355,7 +412,7 @@ def render_sector(sector_label: str, pretty_title: str):
             index=0,
             key=f"groupby_{sector_label.replace(' ','_').lower()}"
         )
-        group_bar(filtered, by=gcol, title_prefix="Tasks by ")
+        group_bar(base, by=gcol, title_prefix="Tasks by ")
     else:
         st.info("No Team/Region/Department columns to group.")
 
@@ -363,10 +420,20 @@ def render_sector(sector_label: str, pretty_title: str):
     burndown_from_master(df_m)
 
     st.markdown("---")
-    progress_list(filtered)
+    progress_list(base)
 
     st.markdown("### Detailed Table")
-    st.dataframe(filtered, use_container_width=True)
+    st.dataframe(base, use_container_width=True)
+
+    # Download (sector after global filters)
+    dl_bytes = df_to_excel_bytes(base, sheet_name=f"{sector_label}_Filtered")
+    st.download_button(
+        "⬇️ Download (filtered)",
+        data=dl_bytes,
+        file_name=f"lafrica_{sector_label.replace(' ','_').lower()}_filtered_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        key=f"dl_{sector_label.replace(' ','_').lower()}_filtered"
+    )
 
 # ========= SECTOR TABS =========
 with tabs[1]: render_sector("Energy", "⚡ Energy")
