@@ -29,35 +29,48 @@ def set_background(image_path: str, opacity: float = 0.28):
         }}
         [data-testid="stAppViewContainer"] > .main {{ position: relative; z-index: 1; }}
 
-        /* Transparent sticky header (no dark bar) */
+        /* ========== GLOBAL TYPOGRAPHY (bigger & clearer) ========== */
+        html, body, [data-testid="stAppViewContainer"] .main {{ font-size: 18px; }}
+        h1 {{ font-size: 2.4rem !important; }}
+        h2 {{ font-size: 1.8rem !important; }}
+        h3 {{ font-size: 1.4rem !important; }}
+        /* bigger tab labels */
+        div[role="tablist"] button p {{ font-size: 1.05rem !important; }}
+        /* bigger metric labels/values */
+        [data-testid="stMetricLabel"] {{ font-size: 1.05rem !important; }}
+        [data-testid="stMetricValue"] {{ font-size: 2.2rem !important; }}
+        /* bigger tables */
+        .stDataFrame div {{ font-size: 16px; }}
+
+        /* Cards readable on image */
+        .card {{
+          border:1px solid #ffffff55; border-radius:12px; padding:18px;
+          background: rgba(255,255,255,0.90); backdrop-filter: blur(2px);
+        }}
+        .highlight {{ background:#f9fafb; border:1px dashed #e5e7eb; border-radius:10px; padding:12px; }}
+
+        /* ========== HEADER (only your banner image) ========== */
         .sticky-header {{
           position: sticky; top: 0; z-index: 999;
-          background: transparent; padding: 6px 0;
+          background: transparent; padding: 8px 0 2px 0;
         }}
-
-        /* Brand banner image styling */
         .brand-banner {{
+          width: 100%;
           border-radius: 12px;
           overflow: hidden;
-          box-shadow: 0 6px 16px rgba(0,0,0,0.20);
+          box-shadow: 0 8px 22px rgba(0,0,0,0.22);
         }}
         .brand-banner img {{
           width: 100%;
-          height: 88px;              /* controls perceived “spread” height */
+          height: auto;              /* let it stretch across */
+          max-height: 180px;         /* raise/lower if you want it taller/shorter */
           object-fit: contain;       /* no distortion */
           display: block;
-          background: transparent;   /* banner itself has your design */
+          background: transparent;
         }}
         @media (max-width: 768px) {{
-          .brand-banner img {{ height: 68px; }}
+          .brand-banner img {{ max-height: 120px; }}
         }}
-
-        /* Cards look crisp on the image */
-        .card {{
-          border:1px solid #ffffff44; border-radius:12px; padding:16px;
-          background: rgba(255,255,255,0.88); backdrop-filter: blur(2px);
-        }}
-        .highlight {{ background:#f9fafb; border:1px dashed #e5e7eb; border-radius:10px; padding:12px; }}
         </style>
         """, unsafe_allow_html=True)
     except Exception as e:
@@ -81,7 +94,6 @@ def brand_banner(image_path: str):
             unsafe_allow_html=True
         )
     except Exception:
-        # graceful fallback
         st.markdown('<div class="sticky-header"><h2 style="margin:0;color:#fff">LAFRICA</h2></div>', unsafe_allow_html=True)
 
 brand_banner("logo new 2.png")  # <- ONLY this shows at the top
@@ -172,7 +184,7 @@ def apply_filters_inline(df, key_prefix=""):
     with st.expander("Filters", expanded=False):
         c = st.columns(5)
         sel_status = c[0].multiselect("Status", unique_clean(df["Status"]) if "Status" in df.columns else [], key=f"{key_prefix}_status")
-        sel_team   = c[1].multiselect("Team", unique_clean(df["Team"]) if "Team" in df.columns else [], key=f"{key_prefix}_team")
+        sel_team   = c[1].multiselect("Team", unique_clean(df["Team"]) if "Team" in df.columns else [],   key=f"{key_prefix}_team")
         sel_region = c[2].multiselect("Region", unique_clean(df["Region"]) if "Region" in df.columns else [], key=f"{key_prefix}_region")
         sel_dept   = c[3].multiselect("Department", unique_clean(df["Department"]) if "Department" in df.columns else [], key=f"{key_prefix}_dept")
         sel_prio   = c[4].multiselect("Priority", unique_clean(df["Priority"]) if "Priority" in df.columns else [], key=f"{key_prefix}_prio")
@@ -205,10 +217,22 @@ def apply_filters_inline(df, key_prefix=""):
 
     return out
 
+# ---------- Plotly styling helper (bigger fonts) ----------
+def style_fig(fig, title=None):
+    fig.update_layout(
+        template="plotly_white",
+        title=title or fig.layout.title.text,
+        title_font=dict(size=24),
+        font=dict(size=16),
+        legend=dict(font=dict(size=14))
+    )
+    return fig
+
 def status_pie(df, title="Project Status Breakdown"):
     if df is None or df.empty or "Status" not in df.columns:
         st.info("No status data to chart."); return
-    fig = px.pie(df, names="Status", title=title)
+    fig = px.pie(df, names="Status", title=title, hole=0.35)
+    style_fig(fig)
     st.plotly_chart(fig, use_container_width=True)
 
 def weekly_starts_finishes(df, title="Weekly Starts & Finishes"):
@@ -228,9 +252,10 @@ def weekly_starts_finishes(df, title="Weekly Starts & Finishes"):
         finishes["Type"] = "Finishes"
         series.append(finishes)
     plot = pd.concat(series, ignore_index=True) if series else pd.DataFrame(columns=["StartW","Count","Type"])
-    if plot.empty:
-        st.info("No weekly data to display."); return
+    if plot.empty: st.info("No weekly data to display."); return
     fig = px.line(plot, x="StartW", y="Count", color="Type", markers=True, title=title)
+    fig.update_traces(marker=dict(size=10), line=dict(width=3))
+    style_fig(fig)
     st.plotly_chart(fig, use_container_width=True)
 
 def gantt_chart(df, start_col="Start Date", end_col=None, task_col="Task", color_col="Priority"):
@@ -242,6 +267,7 @@ def gantt_chart(df, start_col="Start Date", end_col=None, task_col="Task", color
     try:
         fig = px.timeline(df, x_start=start_col, x_end=end_col, y=task_col, color=color_col if color_col in df.columns else None)
         fig.update_yaxes(autorange="reversed")
+        style_fig(fig, "Timeline")
         st.plotly_chart(fig, use_container_width=True)
     except Exception as e:
         st.warning(f"Could not render Gantt: {e}")
@@ -251,6 +277,7 @@ def group_bar(df, by="Team", title_prefix="Tasks by "):
         st.info(f"No '{by}' data to group."); return
     dfg = df.groupby([by, "Status"], dropna=False).size().reset_index(name="Count")
     fig = px.bar(dfg, x=by, y="Count", color="Status", barmode="group", title=f"{title_prefix}{by}")
+    style_fig(fig)
     st.plotly_chart(fig, use_container_width=True)
 
 def progress_list(df, limit=12):
@@ -301,6 +328,8 @@ def burndown_from_master(df_master_sector, title="Burndown (Planned vs Actual)")
     })
     longf = series.melt(id_vars="Date", value_vars=["Planned Remaining","Actual Remaining"], var_name="Series", value_name="Remaining")
     fig = px.line(longf, x="Date", y="Remaining", color="Series", markers=True, title=title)
+    fig.update_traces(marker=dict(size=8), line=dict(width=3))
+    style_fig(fig)
     st.plotly_chart(fig, use_container_width=True)
 
 # ========== LOAD DATA ==========
@@ -423,7 +452,7 @@ def render_sector(sector_label: str, pretty_title: str, extra_renderer=None):
         key=f"dl_{sector_label.replace(' ','_').lower()}_filtered"
     )
 
-# ========== ENERGY EXTRA (unchanged) ==========
+# ========== ENERGY EXTRA ==========
 def render_energy_extras(sector_label, all_sheets):
     st.subheader("🔆 PNG Solar – Meeting & Q&A (Aug 2025)")
     ai_df = None
