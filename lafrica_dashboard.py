@@ -29,47 +29,47 @@ def set_background(image_path: str, opacity: float = 0.28):
         }}
         [data-testid="stAppViewContainer"] > .main {{ position: relative; z-index: 1; }}
 
-        /* ========== GLOBAL TYPOGRAPHY (bigger & clearer) ========== */
-        html, body, [data-testid="stAppViewContainer"] .main {{ font-size: 18px; }}
-        h1 {{ font-size: 2.4rem !important; }}
-        h2 {{ font-size: 1.8rem !important; }}
-        h3 {{ font-size: 1.4rem !important; }}
-        /* bigger tab labels */
-        div[role="tablist"] button p {{ font-size: 1.05rem !important; }}
-        /* bigger metric labels/values */
-        [data-testid="stMetricLabel"] {{ font-size: 1.05rem !important; }}
-        [data-testid="stMetricValue"] {{ font-size: 2.2rem !important; }}
-        /* bigger tables */
-        .stDataFrame div {{ font-size: 16px; }}
+        /* =================== BIGGER, CLEANER TYPOGRAPHY =================== */
+        html, body, [data-testid="stAppViewContainer"] .main {{ font-size: 20px; }}
+        h1 {{ font-size: 2.8rem !important; }}
+        h2 {{ font-size: 2.1rem !important; }}
+        h3 {{ font-size: 1.5rem !important; }}
 
-        /* Cards readable on image */
+        /* Tabs */
+        div[role="tablist"] button p {{ font-size: 1.25rem !important; font-weight: 700; }}
+        div[role="tablist"] button {{ padding: 12px 20px !important; }}
+
+        /* Metrics */
+        [data-testid="stMetricLabel"] {{ font-size: 1.15rem !important; }}
+        [data-testid="stMetricValue"] {{ font-size: 2.6rem !important; }}
+
+        /* Dataframes */
+        .stDataFrame div {{ font-size: 17px; }}
+
+        /* Cards readable on the image */
         .card {{
-          border:1px solid #ffffff55; border-radius:12px; padding:18px;
-          background: rgba(255,255,255,0.90); backdrop-filter: blur(2px);
+          border:1px solid #ffffff55; border-radius:14px; padding:20px;
+          background: rgba(255,255,255,0.92); backdrop-filter: blur(2px);
         }}
         .highlight {{ background:#f9fafb; border:1px dashed #e5e7eb; border-radius:10px; padding:12px; }}
 
-        /* ========== HEADER (only your banner image) ========== */
+        /* =================== HEADER (FULL-WIDTH BANNER ONLY) =================== */
         .sticky-header {{
           position: sticky; top: 0; z-index: 999;
-          background: transparent; padding: 8px 0 2px 0;
+          background: transparent; padding: 10px 0 6px 0;
         }}
         .brand-banner {{
           width: 100%;
-          border-radius: 12px;
+          height: 220px;                /* << make taller/shorter here */
+          border-radius: 14px;
           overflow: hidden;
-          box-shadow: 0 8px 22px rgba(0,0,0,0.22);
-        }}
-        .brand-banner img {{
-          width: 100%;
-          height: auto;              /* let it stretch across */
-          max-height: 180px;         /* raise/lower if you want it taller/shorter */
-          object-fit: contain;       /* no distortion */
-          display: block;
-          background: transparent;
+          box-shadow: 0 10px 26px rgba(0,0,0,0.25);
+          background-position: center;
+          background-repeat: no-repeat;
+          background-size: cover;       /* fills full width */
         }}
         @media (max-width: 768px) {{
-          .brand-banner img {{ max-height: 120px; }}
+          .brand-banner {{ height: 150px; }}
         }}
         </style>
         """, unsafe_allow_html=True)
@@ -78,7 +78,7 @@ def set_background(image_path: str, opacity: float = 0.28):
 
 set_background("energy.webp", opacity=0.30)
 
-# ========== HEADER (ONLY your banner image) ==========
+# ========== HEADER (ONLY your banner image, stretched) ==========
 def brand_banner(image_path: str):
     try:
         img_bytes = Path(image_path).read_bytes()
@@ -86,9 +86,7 @@ def brand_banner(image_path: str):
         st.markdown(
             f"""
             <div class="sticky-header">
-              <div class="brand-banner">
-                <img src="data:image/png;base64,{encoded}" alt="LAFRICA Banner"/>
-              </div>
+              <div class="brand-banner" style="background-image:url('data:image/png;base64,{encoded}')"></div>
             </div>
             """,
             unsafe_allow_html=True
@@ -184,7 +182,7 @@ def apply_filters_inline(df, key_prefix=""):
     with st.expander("Filters", expanded=False):
         c = st.columns(5)
         sel_status = c[0].multiselect("Status", unique_clean(df["Status"]) if "Status" in df.columns else [], key=f"{key_prefix}_status")
-        sel_team   = c[1].multiselect("Team", unique_clean(df["Team"]) if "Team" in df.columns else [],   key=f"{key_prefix}_team")
+        sel_team   = c[1].multiselect("Team",   unique_clean(df["Team"])   if "Team" in df.columns else [], key=f"{key_prefix}_team")
         sel_region = c[2].multiselect("Region", unique_clean(df["Region"]) if "Region" in df.columns else [], key=f"{key_prefix}_region")
         sel_dept   = c[3].multiselect("Department", unique_clean(df["Department"]) if "Department" in df.columns else [], key=f"{key_prefix}_dept")
         sel_prio   = c[4].multiselect("Priority", unique_clean(df["Priority"]) if "Priority" in df.columns else [], key=f"{key_prefix}_prio")
@@ -222,9 +220,9 @@ def style_fig(fig, title=None):
     fig.update_layout(
         template="plotly_white",
         title=title or fig.layout.title.text,
-        title_font=dict(size=24),
-        font=dict(size=16),
-        legend=dict(font=dict(size=14))
+        title_font=dict(size=26),
+        font=dict(size=18),
+        legend=dict(font=dict(size=16))
     )
     return fig
 
