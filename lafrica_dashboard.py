@@ -4,11 +4,53 @@ import plotly.express as px
 from datetime import datetime, timedelta
 from PIL import Image
 from io import BytesIO
+import base64
+from pathlib import Path
 
 # ========== PAGE CONFIG ==========
 st.set_page_config(layout="wide", page_title="LAFRICA Dashboard")
 
-# ========== STICKY HEADER ==========
+# ========== FULL-PAGE BACKGROUND ==========
+def set_background(image_path: str, opacity: float = 0.28):
+    """
+    Sets a full-page background image with a soft dark overlay
+    so charts/text remain readable.
+    """
+    try:
+        img_bytes = Path(image_path).read_bytes()
+        encoded = base64.b64encode(img_bytes).decode()
+        st.markdown(f"""
+        <style>
+        /* App view container gets the background image */
+        [data-testid="stAppViewContainer"] {{
+            background: url("data:image;base64,{encoded}") center/cover no-repeat fixed;
+            position: relative;
+        }}
+        /* Dim overlay for readability */
+        [data-testid="stAppViewContainer"]::before {{
+            content: "";
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,{opacity});
+            pointer-events: none;
+            z-index: 0;
+        }}
+        /* Ensure content sits above overlay */
+        [data-testid="stAppViewContainer"] > .main {{
+            position: relative;
+            z-index: 1;
+        }}
+        </style>
+        """, unsafe_allow_html=True)
+    except Exception as e:
+        st.warning(f"Background image not set. ({e})")
+
+# Use your attached image. If your file lives in the project folder, use 'energy.webp'.
+# If you're running this in an environment where the file is in /mnt/data, that path also works.
+BACKGROUND_PATH = "energy.webp"  # or "/mnt/data/energy.webp"
+set_background(BACKGROUND_PATH, opacity=0.28)
+
+# ========== STICKY HEADER & GLOBAL CSS ==========
 st.markdown("""
 <style>
 .sticky-header{
@@ -16,7 +58,11 @@ st.markdown("""
   padding: 10px 0; border-bottom: 2px solid #eee;
 }
 .small-muted { color:#6b7280; font-size:12px; }
-.card { border:1px solid #eee; border-radius:12px; padding:16px; }
+/* Slight translucency for cards so they pop over the background */
+.card { 
+  border:1px solid #ffffff55; border-radius:12px; padding:16px; 
+  background: rgba(255,255,255,0.82); backdrop-filter: blur(2px);
+}
 .highlight { background:#f9fafb; border:1px dashed #e5e7eb; border-radius:10px; padding:12px; }
 </style>
 """, unsafe_allow_html=True)
@@ -408,7 +454,7 @@ def render_sector(sector_label: str, pretty_title: str, extra_renderer=None):
 # ========== ENERGY EXTRA: PNG SOLAR PANEL ==========
 def render_energy_extras(sector_label, all_sheets):
     st.subheader("🔆 PNG Solar – Meeting & Q&A (Aug 2025)")
-    # 1) Try to show Action Items – PNG Solar
+    # 1) Action Items – PNG Solar
     ai_df = None
     for name in all_sheets.keys():
         if name.strip().lower() == "action items - png solar":
@@ -416,11 +462,9 @@ def render_energy_extras(sector_label, all_sheets):
             break
     if ai_df is not None and not ai_df.empty:
         st.markdown("**Action Items**")
-        # Normalize expected columns
         for col in ["Task","Owner","Due Date","Status","Source"]:
             if col not in ai_df.columns:
                 ai_df[col] = ""
-        # Progress bars per row
         show = ai_df[["Task","Owner","Status","Due Date","Source"]].copy()
         st.dataframe(show, use_container_width=True, hide_index=True)
         st.markdown("**Progress (first 10 tasks)**")
@@ -433,14 +477,13 @@ def render_energy_extras(sector_label, all_sheets):
     else:
         st.info("No 'Action Items - PNG Solar' sheet found.")
 
-    # 2) Try to extract the appended summary from Energy Overview (header text)
+    # 2) Energy Overview tail preview
     eo_df = None
     for name in all_sheets.keys():
         if name.strip().lower() == "energy overview":
             eo_df = all_sheets[name].copy()
             break
     if eo_df is not None and not eo_df.empty:
-        # Render the last ~30 rows as a quick summary preview (covers appended notes)
         tail_rows = eo_df.tail(30)
         with st.expander("Energy Overview – Recent Notes (tail)", expanded=False):
             st.dataframe(tail_rows, use_container_width=True, hide_index=True)
