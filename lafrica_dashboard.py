@@ -46,31 +46,31 @@ def set_background(image_path: str, opacity: float = 0.28):
         /* Dataframes */
         .stDataFrame div {{ font-size: 17px; }}
 
-        /* Cards readable on the image */
+        /* Cards */
         .card {{
           border:1px solid #ffffff55; border-radius:14px; padding:20px;
           background: rgba(255,255,255,0.92); backdrop-filter: blur(2px);
         }}
         .highlight {{ background:#f9fafb; border:1px dashed #e5e7eb; border-radius:10px; padding:12px; }}
 
-                /* =================== HEADER (FULL-WIDTH BANNER ONLY) =================== */
-        .sticky-header {
+        /* =================== HEADER (FULL-WIDTH BANNER ONLY) =================== */
+        .sticky-header {{
           position: sticky; top: 0; z-index: 999;
           background: transparent; padding: 10px 0 6px 0;
-        }
-        .brand-banner {
+        }}
+        .brand-banner {{
           width: 100%;
-          height: 160px;               /* was 220px — smaller now */
+          height: 140px;               /* reduced height */
           border-radius: 14px;
           overflow: hidden;
           box-shadow: 0 10px 26px rgba(0,0,0,0.25);
           background-position: center;
           background-repeat: no-repeat;
           background-size: cover;      /* fills full width */
-        }
-        @media (max-width: 768px) {
-          .brand-banner { height: 120px; }    /* was 150px */
-        }
+        }}
+        @media (max-width: 768px) {{
+          .brand-banner {{ height: 110px; }}
+        }}
         </style>
         """, unsafe_allow_html=True)
     except Exception as e:
