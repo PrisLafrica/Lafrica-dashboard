@@ -64,23 +64,23 @@ def set_background(image_path: str, opacity: float = 0.28):
         }}
         .brand-banner {{
           width: min(95vw, 1100px);   /* cap width so it never overwhelms */
-          height: 100px;              /* reduced height */
+          height: 120px;              /* <-- desktop height */
           border-radius: 14px;
           overflow: hidden;
           box-shadow: 0 8px 22px rgba(0,0,0,0.22);
           background: rgba(0,0,0,0.18);
           display:flex; align-items:center; justify-content:center;
-          padding: 6px 12px;          /* breathing room around the logo */
+          padding: 6px 12px;
         }}
         .brand-banner img {{
-          max-height: 100%;           /* show full logo */
-          width: auto;                /* keep aspect ratio */
-          max-width: 100%;            /* never overflow */
+          max-height: 100%;
+          width: auto;
+          max-width: 100%;
           object-fit: contain;        /* no cropping */
           display: block;
         }}
         @media (max-width: 768px) {{
-          .brand-banner {{ height: 84px; width: min(96vw, 820px); }}
+          .brand-banner {{ height: 95px; width: min(96vw, 820px); }}
         }}
         </style>
         """, unsafe_allow_html=True)
@@ -230,14 +230,16 @@ def apply_filters_inline(df, key_prefix=""):
 
     return out
 
-# ---------- Plotly styling helper (bigger fonts) ----------
+# ---------- Plotly styling helper (transparent background) ----------
 def style_fig(fig, title=None):
     fig.update_layout(
         template="plotly_white",
         title=title or fig.layout.title.text,
-        title_font=dict(size=26),
-        font=dict(size=18),
-        legend=dict(font=dict(size=16))
+        title_font=dict(size=26, color="#f1f5f9"),
+        font=dict(size=18, color="#f1f5f9"),
+        legend=dict(font=dict(size=16, color="#f1f5f9")),
+        paper_bgcolor='rgba(0,0,0,0)',   # <-- transparent
+        plot_bgcolor='rgba(0,0,0,0)'     # <-- transparent
     )
     return fig
 
@@ -246,7 +248,7 @@ def status_pie(df, title="Project Status Breakdown"):
         st.info("No status data to chart."); return
     fig = px.pie(df, names="Status", title=title, hole=0.35)
     style_fig(fig)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
 def weekly_starts_finishes(df, title="Weekly Starts & Finishes"):
     if df is None or df.empty or "Start Date" not in df.columns:
@@ -269,7 +271,7 @@ def weekly_starts_finishes(df, title="Weekly Starts & Finishes"):
     fig = px.line(plot, x="StartW", y="Count", color="Type", markers=True, title=title)
     fig.update_traces(marker=dict(size=10), line=dict(width=3))
     style_fig(fig)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
 def gantt_chart(df, start_col="Start Date", end_col=None, task_col="Task", color_col="Priority"):
     if df is None or df.empty: st.info("No data for timeline."); return
@@ -281,7 +283,7 @@ def gantt_chart(df, start_col="Start Date", end_col=None, task_col="Task", color
         fig = px.timeline(df, x_start=start_col, x_end=end_col, y=task_col, color=color_col if color_col in df.columns else None)
         fig.update_yaxes(autorange="reversed")
         style_fig(fig, "Timeline")
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
     except Exception as e:
         st.warning(f"Could not render Gantt: {e}")
 
@@ -291,7 +293,7 @@ def group_bar(df, by="Team", title_prefix="Tasks by "):
     dfg = df.groupby([by, "Status"], dropna=False).size().reset_index(name="Count")
     fig = px.bar(dfg, x=by, y="Count", color="Status", barmode="group", title=f"{title_prefix}{by}")
     style_fig(fig)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
 def progress_list(df, limit=12):
     st.markdown("### Task Progress")
@@ -343,7 +345,7 @@ def burndown_from_master(df_master_sector, title="Burndown (Planned vs Actual)")
     fig = px.line(longf, x="Date", y="Remaining", color="Series", markers=True, title=title)
     fig.update_traces(marker=dict(size=8), line=dict(width=3))
     style_fig(fig)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
 # ========== LOAD DATA ==========
 sheets = load_sheets(OVERVIEW_FILE)
