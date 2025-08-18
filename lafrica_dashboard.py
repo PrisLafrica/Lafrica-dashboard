@@ -53,23 +53,34 @@ def set_background(image_path: str, opacity: float = 0.28):
         }}
         .highlight {{ background:#f9fafb; border:1px dashed #e5e7eb; border-radius:10px; padding:12px; }}
 
-        /* =================== HEADER (FULL-WIDTH BANNER ONLY) =================== */
+        /* =================== HEADER (CENTERED LOGO, NO CROPPING) =================== */
         .sticky-header {{
           position: sticky; top: 0; z-index: 999;
-          background: transparent; padding: 10px 0 6px 0;
+          background: transparent; padding: 8px 0 4px 0;
+        }}
+        .brand-wrap {{
+          width: 100%;
+          display: flex; justify-content: center;
         }}
         .brand-banner {{
-          width: 100%;
-          height: 140px;               /* reduced height */
+          width: min(95vw, 1100px);   /* cap width so it never overwhelms */
+          height: 100px;              /* reduced height */
           border-radius: 14px;
           overflow: hidden;
-          box-shadow: 0 10px 26px rgba(0,0,0,0.25);
-          background-position: center;
-          background-repeat: no-repeat;
-          background-size: cover;      /* fills full width */
+          box-shadow: 0 8px 22px rgba(0,0,0,0.22);
+          background: rgba(0,0,0,0.18);
+          display:flex; align-items:center; justify-content:center;
+          padding: 6px 12px;          /* breathing room around the logo */
+        }}
+        .brand-banner img {{
+          max-height: 100%;           /* show full logo */
+          width: auto;                /* keep aspect ratio */
+          max-width: 100%;            /* never overflow */
+          object-fit: contain;        /* no cropping */
+          display: block;
         }}
         @media (max-width: 768px) {{
-          .brand-banner {{ height: 110px; }}
+          .brand-banner {{ height: 84px; width: min(96vw, 820px); }}
         }}
         </style>
         """, unsafe_allow_html=True)
@@ -78,7 +89,7 @@ def set_background(image_path: str, opacity: float = 0.28):
 
 set_background("energy.webp", opacity=0.30)
 
-# ========== HEADER (ONLY your banner image, stretched) ==========
+# ========== HEADER (ONLY your logo, centered & contained) ==========
 def brand_banner(image_path: str):
     try:
         img_bytes = Path(image_path).read_bytes()
@@ -86,7 +97,11 @@ def brand_banner(image_path: str):
         st.markdown(
             f"""
             <div class="sticky-header">
-              <div class="brand-banner" style="background-image:url('data:image/png;base64,{encoded}')"></div>
+              <div class="brand-wrap">
+                <div class="brand-banner">
+                  <img src="data:image/png;base64,{encoded}" alt="LAFRICA Logo"/>
+                </div>
+              </div>
             </div>
             """,
             unsafe_allow_html=True
