@@ -12,42 +12,30 @@ st.set_page_config(layout="wide", page_title="LAFRICA Dashboard")
 
 # ========== FULL-PAGE BACKGROUND ==========
 def set_background(image_path: str, opacity: float = 0.28):
-    """
-    Sets a full-page background image with a soft dark overlay
-    so charts/text remain readable.
-    """
+    """Set a full-page background image with a soft dark overlay."""
     try:
         img_bytes = Path(image_path).read_bytes()
         encoded = base64.b64encode(img_bytes).decode()
         st.markdown(f"""
         <style>
-        /* App view container gets the background image */
         [data-testid="stAppViewContainer"] {{
             background: url("data:image;base64,{encoded}") center/cover no-repeat fixed;
             position: relative;
         }}
-        /* Dim overlay for readability */
         [data-testid="stAppViewContainer"]::before {{
             content: "";
-            position: fixed;
-            inset: 0;
+            position: fixed; inset: 0;
             background: rgba(0,0,0,{opacity});
-            pointer-events: none;
-            z-index: 0;
+            pointer-events: none; z-index: 0;
         }}
-        /* Ensure content sits above overlay */
-        [data-testid="stAppViewContainer"] > .main {{
-            position: relative;
-            z-index: 1;
-        }}
+        [data-testid="stAppViewContainer"] > .main {{ position: relative; z-index: 1; }}
         </style>
         """, unsafe_allow_html=True)
     except Exception as e:
         st.warning(f"Background image not set. ({e})")
 
-# Use your attached image. If your file lives in the project folder, use 'energy.webp'.
-# If you're running this in an environment where the file is in /mnt/data, that path also works.
-BACKGROUND_PATH = "energy.webp"  # or "/mnt/data/energy.webp"
+# Use local file in same folder
+BACKGROUND_PATH = "energy.webp"   # change if you use JPG/PNG
 set_background(BACKGROUND_PATH, opacity=0.28)
 
 # ========== STICKY HEADER & GLOBAL CSS ==========
@@ -58,27 +46,41 @@ st.markdown("""
   padding: 10px 0; border-bottom: 2px solid #eee;
 }
 .small-muted { color:#6b7280; font-size:12px; }
-/* Slight translucency for cards so they pop over the background */
-.card { 
-  border:1px solid #ffffff55; border-radius:12px; padding:16px; 
+/* Cards sit nicely on the image */
+.card {
+  border:1px solid #ffffff55; border-radius:12px; padding:16px;
   background: rgba(255,255,255,0.82); backdrop-filter: blur(2px);
 }
 .highlight { background:#f9fafb; border:1px dashed #e5e7eb; border-radius:10px; padding:12px; }
 </style>
 """, unsafe_allow_html=True)
 
+# ========== HEADER (uses new transparent logo) ==========
 st.markdown('<div class="sticky-header">', unsafe_allow_html=True)
 col_logo, col_tagline = st.columns([1,3])
+
 with col_logo:
-    try:
-        st.image(Image.open("image logo.png"), width=100)
-    except Exception:
+    # Prefer the new file first; fall back gracefully
+    for fname in ["logo new.png", "image logo.png"]:
+        try:
+            st.image(Image.open(fname), width=100)
+            break
+        except Exception:
+            pass
+    else:
         st.write("LAFRICA")
+
 with col_tagline:
-    try:
-        st.image(Image.open("image.png"), use_container_width=True)
-    except Exception:
+    # If you created a transparent tagline, put its filename first
+    for fname in ["image.png"]:
+        try:
+            st.image(Image.open(fname), use_container_width=True)
+            break
+        except Exception:
+            pass
+    else:
         st.write("Energy • Mining • Logistics • Agribusiness • ICT • Petroleum & Gas")
+
 st.markdown('</div>', unsafe_allow_html=True)
 
 # ========== FILES ==========
@@ -99,8 +101,7 @@ def unique_clean(series):
         return []
 
 def status_progress(value):
-    if not isinstance(value, str):
-        return 0.0
+    if not isinstance(value, str): return 0.0
     v = value.strip().lower()
     if v in {"complete","completed","done"}: return 1.0
     if v in {"in progress","ongoing","active"}: return 0.55
@@ -118,8 +119,7 @@ def load_sheets(path: str) -> dict:
 @st.cache_data
 def load_overview(path: str):
     sheets = load_sheets(path)
-    if not sheets:
-        return pd.DataFrame()
+    if not sheets: return pd.DataFrame()
     df = pd.concat(sheets.values(), ignore_index=True)
     df = coerce_dates(df, ["Start Date","End Date"])
     return df
@@ -140,8 +140,7 @@ def pick_sector_column(df):
     return None
 
 def filter_by_sector(df, sector_key, sector_col):
-    if df is None or df.empty or sector_col is None:
-        return df.head(0)
+    if df is None or df.empty or sector_col is None: return df.head(0)
     mask = df[sector_col].astype(str).str.lower().str.contains(sector_key.lower(), na=False)
     sub = df[mask].copy()
     return sub if not sub.empty else df.head(0)
@@ -155,51 +154,35 @@ def df_to_excel_bytes(df: pd.DataFrame, sheet_name: str = "Data") -> bytes:
     return output.read()
 
 def date_range_filter_ui(df, start_col, end_col, key_prefix):
-    if start_col not in df.columns:
-        return None
+    if start_col not in df.columns: return None
     s_min = pd.to_datetime(df[start_col]).min()
     e_col = end_col if end_col in df.columns else None
     e_max = pd.to_datetime(df[e_col]).max() if e_col else pd.to_datetime(df[start_col]).max()
     if pd.isna(s_min) or pd.isna(e_max): return None
     s1, s2, _ = st.columns([2,2,1])
-    return s1.date_input(
-        "Date Range",
-        value=(s_min.date(), e_max.date()),
-        key=f"{key_prefix}_date_range"
-    )
+    return s1.date_input("Date Range", value=(s_min.date(), e_max.date()), key=f"{key_prefix}_date_range")
 
 def apply_filters_inline(df, key_prefix=""):
-    if df is None or df.empty:
-        return df
+    if df is None or df.empty: return df
     with st.expander("Filters", expanded=False):
         c = st.columns(5)
-        sel_status = c[0].multiselect("Status", unique_clean(df["Status"]) if "Status" in df.columns else [],
-                                      key=f"{key_prefix}_status")
-        sel_team = c[1].multiselect("Team", unique_clean(df["Team"]) if "Team" in df.columns else [],
-                                    key=f"{key_prefix}_team")
-        sel_region = c[2].multiselect("Region", unique_clean(df["Region"]) if "Region" in df.columns else [],
-                                      key=f"{key_prefix}_region")
-        sel_dept = c[3].multiselect("Department", unique_clean(df["Department"]) if "Department" in df.columns else [],
-                                    key=f"{key_prefix}_dept")
-        sel_prio = c[4].multiselect("Priority", unique_clean(df["Priority"]) if "Priority" in df.columns else [],
-                                    key=f"{key_prefix}_prio")
+        sel_status = c[0].multiselect("Status", unique_clean(df["Status"]) if "Status" in df.columns else [], key=f"{key_prefix}_status")
+        sel_team   = c[1].multiselect("Team",   unique_clean(df["Team"])   if "Team" in df.columns else [],   key=f"{key_prefix}_team")
+        sel_region = c[2].multiselect("Region", unique_clean(df["Region"]) if "Region" in df.columns else [], key=f"{key_prefix}_region")
+        sel_dept   = c[3].multiselect("Department", unique_clean(df["Department"]) if "Department" in df.columns else [], key=f"{key_prefix}_dept")
+        sel_prio   = c[4].multiselect("Priority", unique_clean(df["Priority"]) if "Priority" in df.columns else [], key=f"{key_prefix}_prio")
 
         start_col = "Start Date" if "Start Date" in df.columns else None
-        end_col = "Finish Date" if "Finish Date" in df.columns else ("End Date" if "End Date" in df.columns else None)
+        end_col   = "Finish Date" if "Finish Date" in df.columns else ("End Date" if "End Date" in df.columns else None)
         dr = date_range_filter_ui(df, start_col, end_col or "End Date", key_prefix) if start_col else None
         overdue_only = c[0].checkbox("Overdue only", key=f"{key_prefix}_overdue")
 
     out = df.copy()
-    if "Status" in out.columns and sel_status:
-        out = out[out["Status"].astype(str).str.strip().isin(sel_status)]
-    if "Team" in out.columns and sel_team:
-        out = out[out["Team"].astype(str).str.strip().isin(sel_team)]
-    if "Region" in out.columns and sel_region:
-        out = out[out["Region"].astype(str).str.strip().isin(sel_region)]
-    if "Department" in out.columns and sel_dept:
-        out = out[out["Department"].astype(str).str.strip().isin(sel_dept)]
-    if "Priority" in out.columns and sel_prio:
-        out = out[out["Priority"].astype(str).str.strip().isin(sel_prio)]
+    if "Status" in out.columns and sel_status: out = out[out["Status"].astype(str).str.strip().isin(sel_status)]
+    if "Team"   in out.columns and sel_team:   out = out[out["Team"].astype(str).str.strip().isin(sel_team)]
+    if "Region" in out.columns and sel_region: out = out[out["Region"].astype(str).str.strip().isin(sel_region)]
+    if "Department" in out.columns and sel_dept: out = out[out["Department"].astype(str).str.strip().isin(sel_dept)]
+    if "Priority"   in out.columns and sel_prio: out = out[out["Priority"].astype(str).str.strip().isin(sel_prio)]
 
     if dr and isinstance(dr, tuple) and len(dr) == 2 and start_col:
         start, finish = pd.to_datetime(dr[0]), pd.to_datetime(dr[1])
@@ -219,15 +202,13 @@ def apply_filters_inline(df, key_prefix=""):
 
 def status_pie(df, title="Project Status Breakdown"):
     if df is None or df.empty or "Status" not in df.columns:
-        st.info("No status data to chart.")
-        return
+        st.info("No status data to chart."); return
     fig = px.pie(df, names="Status", title=title)
     st.plotly_chart(fig, use_container_width=True)
 
 def weekly_starts_finishes(df, title="Weekly Starts & Finishes"):
     if df is None or df.empty or "Start Date" not in df.columns:
-        st.info("No dated rows to chart weekly trends.")
-        return
+        st.info("No dated rows to chart weekly trends."); return
     tmp = df.copy()
     tmp["StartW"] = tmp["Start Date"].dt.to_period("W").apply(lambda r: r.start_time)
     finish_col = "Finish Date" if "Finish Date" in tmp.columns else ("End Date" if "End Date" in tmp.columns else None)
@@ -243,22 +224,16 @@ def weekly_starts_finishes(df, title="Weekly Starts & Finishes"):
         series.append(finishes)
     plot = pd.concat(series, ignore_index=True) if series else pd.DataFrame(columns=["StartW","Count","Type"])
     if plot.empty:
-        st.info("No weekly data to display.")
-        return
+        st.info("No weekly data to display."); return
     fig = px.line(plot, x="StartW", y="Count", color="Type", markers=True, title=title)
     st.plotly_chart(fig, use_container_width=True)
 
 def gantt_chart(df, start_col="Start Date", end_col=None, task_col="Task", color_col="Priority"):
-    if df is None or df.empty:
-        st.info("No data for timeline.")
-        return
-    if start_col not in df.columns:
-        st.info(f"Gantt needs '{start_col}'.")
-        return
+    if df is None or df.empty: st.info("No data for timeline."); return
+    if start_col not in df.columns: st.info(f"Gantt needs '{start_col}'."); return
     end_col = end_col or ("Finish Date" if "Finish Date" in df.columns else ("End Date" if "End Date" in df.columns else None))
     if end_col is None or task_col not in df.columns:
-        st.info("Gantt requires Start/Finish (or End) dates and a Task column.")
-        return
+        st.info("Gantt requires Start/Finish (or End) dates and a Task column."); return
     try:
         fig = px.timeline(df, x_start=start_col, x_end=end_col, y=task_col, color=color_col if color_col in df.columns else None)
         fig.update_yaxes(autorange="reversed")
@@ -268,8 +243,7 @@ def gantt_chart(df, start_col="Start Date", end_col=None, task_col="Task", color
 
 def group_bar(df, by="Team", title_prefix="Tasks by "):
     if df is None or df.empty or by not in df.columns:
-        st.info(f"No '{by}' data to group.")
-        return
+        st.info(f"No '{by}' data to group."); return
     dfg = df.groupby([by, "Status"], dropna=False).size().reset_index(name="Count")
     fig = px.bar(dfg, x=by, y="Count", color="Status", barmode="group", title=f"{title_prefix}{by}")
     st.plotly_chart(fig, use_container_width=True)
@@ -277,8 +251,7 @@ def group_bar(df, by="Team", title_prefix="Tasks by "):
 def progress_list(df, limit=12):
     st.markdown("### Task Progress")
     if df is None or df.empty:
-        st.info("No tasks to show.")
-        return
+        st.info("No tasks to show."); return
     task_col = "Task" if "Task" in df.columns else df.columns[0]
     prog_col = next((c for c in ["Progress","Progress %","Percent Complete","Completion"] if c in df.columns), None)
     sample = df.head(limit) if len(df) > limit else df
@@ -286,8 +259,7 @@ def progress_list(df, limit=12):
         task = str(row.get(task_col, "Task"))
         if prog_col:
             try:
-                raw = float(row.get(prog_col))
-                pct = raw / (100.0 if raw > 1.5 else 1.0)
+                raw = float(row.get(prog_col)); pct = raw / (100.0 if raw > 1.5 else 1.0)
             except Exception:
                 pct = status_progress(row.get("Status"))
         else:
@@ -297,24 +269,19 @@ def progress_list(df, limit=12):
 
 def burndown_from_master(df_master_sector, title="Burndown (Planned vs Actual)"):
     if df_master_sector is None or df_master_sector.empty:
-        st.info("No master data for burndown.")
-        return
+        st.info("No master data for burndown."); return
     if "Start Date" not in df_master_sector.columns or "Finish Date" not in df_master_sector.columns:
-        st.info("Burndown needs Start Date and Finish Date in Master.")
-        return
+        st.info("Burndown needs Start Date and Finish Date in Master."); return
     df = df_master_sector.copy()
     start = pd.to_datetime(df["Start Date"]).min()
     end = pd.to_datetime(df["Finish Date"]).max()
     if pd.isna(start) or pd.isna(end):
-        st.info("Not enough dates to compute burndown.")
-        return
+        st.info("Not enough dates to compute burndown."); return
     days = (end - start).days
     step = 1 if days <= 90 else 3
     timeline = [start + timedelta(days=i) for i in range(0, days + 1, step)]
     total = len(df)
-    def planned_remaining(day):
-        planned_done = (df["Finish Date"] <= day).sum()
-        return total - planned_done
+    def planned_remaining(day): return total - (df["Finish Date"] <= day).sum()
     def actual_remaining(day):
         if "Status" in df.columns:
             done_mask = df["Status"].astype(str).str.lower().isin(["complete","completed","done"])
@@ -369,14 +336,9 @@ with tabs[0]:
     c3.metric("In Progress", inprog)
     c4.metric("Not Started", notstart)
 
-    st.markdown("### Status Distribution")
-    status_pie(filtered_overall)
-
-    st.markdown("### Weekly Starts & Finishes")
-    weekly_starts_finishes(filtered_overall)
-
-    st.markdown("### Gantt Timeline (Overview)")
-    gantt_chart(filtered_overall, task_col="Task")
+    st.markdown("### Status Distribution"); status_pie(filtered_overall)
+    st.markdown("### Weekly Starts & Finishes"); weekly_starts_finishes(filtered_overall)
+    st.markdown("### Gantt Timeline (Overview)"); gantt_chart(filtered_overall, task_col="Task")
 
     dl_bytes = df_to_excel_bytes(filtered_overall, sheet_name="Overview_Filtered")
     st.download_button(
@@ -390,7 +352,6 @@ with tabs[0]:
 # ========== SHARED SECTOR RENDERER ==========
 def render_sector(sector_label: str, pretty_title: str, extra_renderer=None):
     st.header(pretty_title)
-
     df_o = filter_by_sector(df_overview, sector_label, sector_col_overview)
     df_m = filter_by_sector(df_master, sector_label, sector_col_master)
     base_for_filters = df_m if not df_m.empty else df_o
@@ -401,16 +362,11 @@ def render_sector(sector_label: str, pretty_title: str, extra_renderer=None):
     completed = len(filtered[filtered.get("Status", pd.Series()).astype(str).str.lower().isin(["complete","completed","done"])])
     inprog = len(filtered[filtered.get("Status", pd.Series()).astype(str).str.lower().eq("in progress")])
     notstart = len(filtered[filtered.get("Status", pd.Series()).astype(str).str.lower().eq("not started")])
-    c1.metric("Activities", total)
-    c2.metric("Completed", completed)
-    c3.metric("In Progress", inprog)
-    c4.metric("Not Started", notstart)
+    c1.metric("Activities", total); c2.metric("Completed", completed)
+    c3.metric("In Progress", inprog); c4.metric("Not Started", notstart)
 
-    st.markdown("### Status Distribution")
-    status_pie(filtered)
-
-    st.markdown("### Weekly Starts & Finishes")
-    weekly_starts_finishes(filtered)
+    st.markdown("### Status Distribution"); status_pie(filtered)
+    st.markdown("### Weekly Starts & Finishes"); weekly_starts_finishes(filtered)
 
     st.markdown("### Sector Timeline (Gantt)")
     gantt_source = df_o if not df_o.empty else filtered
@@ -419,28 +375,18 @@ def render_sector(sector_label: str, pretty_title: str, extra_renderer=None):
     st.markdown("### Grouped View")
     options = [c for c in ["Team","Region","Department"] if c in filtered.columns]
     if options:
-        gcol = st.selectbox(
-            "Group by",
-            options,
-            index=0,
-            key=f"groupby_{sector_label.replace(' ','_').lower()}"
-        )
+        gcol = st.selectbox("Group by", options, index=0, key=f"groupby_{sector_label.replace(' ','_').lower()}")
         group_bar(filtered, by=gcol, title_prefix="Tasks by ")
     else:
         st.info("No Team/Region/Department columns to group.")
 
-    st.markdown("### Burndown (Planned vs Actual)")
-    burndown_from_master(df_m)
+    st.markdown("### Burndown (Planned vs Actual)"); burndown_from_master(df_m)
 
     if callable(extra_renderer):
-        st.markdown("---")
-        extra_renderer(sector_label, sheets)
+        st.markdown("---"); extra_renderer(sector_label, sheets)
 
-    st.markdown("---")
-    progress_list(filtered)
-
-    st.markdown("### Detailed Table")
-    st.dataframe(filtered, use_container_width=True)
+    st.markdown("---"); progress_list(filtered)
+    st.markdown("### Detailed Table"); st.dataframe(filtered, use_container_width=True)
 
     dl_bytes = df_to_excel_bytes(filtered, sheet_name=f"{sector_label}_Filtered")
     st.download_button(
@@ -451,38 +397,31 @@ def render_sector(sector_label: str, pretty_title: str, extra_renderer=None):
         key=f"dl_{sector_label.replace(' ','_').lower()}_filtered"
     )
 
-# ========== ENERGY EXTRA: PNG SOLAR PANEL ==========
+# ========== ENERGY EXTRA ==========
 def render_energy_extras(sector_label, all_sheets):
     st.subheader("🔆 PNG Solar – Meeting & Q&A (Aug 2025)")
-    # 1) Action Items – PNG Solar
     ai_df = None
     for name in all_sheets.keys():
         if name.strip().lower() == "action items - png solar":
-            ai_df = all_sheets[name].copy()
-            break
+            ai_df = all_sheets[name].copy(); break
     if ai_df is not None and not ai_df.empty:
         st.markdown("**Action Items**")
         for col in ["Task","Owner","Due Date","Status","Source"]:
-            if col not in ai_df.columns:
-                ai_df[col] = ""
+            if col not in ai_df.columns: ai_df[col] = ""
         show = ai_df[["Task","Owner","Status","Due Date","Source"]].copy()
         st.dataframe(show, use_container_width=True, hide_index=True)
         st.markdown("**Progress (first 10 tasks)**")
-        cnt = 0
-        for _, r in ai_df.iterrows():
-            if cnt >= 10: break
-            st.write(f"**{str(r.get('Task','Task'))}** — {str(r.get('Owner',''))}")
-            st.progress(status_progress(str(r.get("Status",""))))
-            cnt += 1
+        for i, r in enumerate(ai_df.itertuples(index=False)):
+            if i >= 10: break
+            st.write(f"**{getattr(r,'Task','Task')}** — {getattr(r,'Owner','')}")
+            st.progress(status_progress(str(getattr(r,'Status',''))))
     else:
         st.info("No 'Action Items - PNG Solar' sheet found.")
 
-    # 2) Energy Overview tail preview
     eo_df = None
     for name in all_sheets.keys():
         if name.strip().lower() == "energy overview":
-            eo_df = all_sheets[name].copy()
-            break
+            eo_df = all_sheets[name].copy(); break
     if eo_df is not None and not eo_df.empty:
         tail_rows = eo_df.tail(30)
         with st.expander("Energy Overview – Recent Notes (tail)", expanded=False):
