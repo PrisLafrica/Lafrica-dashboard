@@ -1,4 +1,5 @@
-import streamlit as st
+# LAFRICA Dashboard (banner maxed, charts on blurred glass)
+import streamlit as st 
 import pandas as pd
 import plotly.express as px
 from datetime import datetime, timedelta
@@ -11,7 +12,7 @@ from pathlib import Path
 st.set_page_config(layout="wide", page_title="LAFRICA Dashboard")
 
 # ========== FULL-PAGE BACKGROUND ==========
-def set_background(image_path: str, opacity: float = 0.28):
+def set_background(image_path: str, opacity: float = 0.30):
     try:
         img_bytes = Path(image_path).read_bytes()
         encoded = base64.b64encode(img_bytes).decode()
@@ -29,7 +30,7 @@ def set_background(image_path: str, opacity: float = 0.28):
         }}
         [data-testid="stAppViewContainer"] > .main {{ position: relative; z-index: 1; }}
 
-        /* =================== BIGGER, CLEANER TYPOGRAPHY =================== */
+        /* ============= TYPOGRAPHY ============= */
         html, body, [data-testid="stAppViewContainer"] .main {{ font-size: 20px; }}
         h1 {{ font-size: 2.8rem !important; }}
         h2 {{ font-size: 2.1rem !important; }}
@@ -46,48 +47,78 @@ def set_background(image_path: str, opacity: float = 0.28):
         /* Dataframes */
         .stDataFrame div {{ font-size: 17px; }}
 
-        /* Cards */
+        /* Generic cards */
         .card {{
           border:1px solid #ffffff55; border-radius:14px; padding:20px;
           background: rgba(255,255,255,0.92); backdrop-filter: blur(2px);
         }}
         .highlight {{ background:#f9fafb; border:1px dashed #e5e7eb; border-radius:10px; padding:12px; }}
 
-        /* =================== HEADER (CENTERED LOGO, NO CROPPING) =================== */
+        /* ============= MAXED, NON-CROPPED BANNER ============= */
         .sticky-header {{
           position: sticky; top: 0; z-index: 999;
-          background: transparent; padding: 8px 0 4px 0;
+          background: transparent; padding: 8px 0 6px 0;
         }}
-        .brand-wrap {{
-          width: 100%;
-          display: flex; justify-content: center;
-        }}
+        .brand-wrap {{ width: 100%; display: flex; justify-content: center; }}
         .brand-banner {{
-          width: min(95vw, 1100px);   /* cap width so it never overwhelms */
-          height: 120px;              /* <-- desktop height */
-          border-radius: 14px;
+          /* Make it as big as possible without cropping, and responsive */
+          width: min(98vw, 1600px);
+          height: clamp(110px, 16vw, 220px);
+          border-radius: 16px;
           overflow: hidden;
-          box-shadow: 0 8px 22px rgba(0,0,0,0.22);
+          box-shadow: 0 10px 28px rgba(0,0,0,0.28);
           background: rgba(0,0,0,0.18);
           display:flex; align-items:center; justify-content:center;
           padding: 6px 12px;
         }}
         .brand-banner img {{
           max-height: 100%;
-          width: auto;
           max-width: 100%;
-          object-fit: contain;        /* no cropping */
+          width: auto; height: auto;
+          object-fit: contain;   /* never crop */
           display: block;
         }}
-        @media (max-width: 768px) {{
-          .brand-banner {{ height: 95px; width: min(96vw, 820px); }}
+
+        /* ============= "Glass" backdrop for charts & tables ============= */
+        /* Plotly charts */
+        div[data-testid="stPlotlyChart"] {{
+          background: rgba(17,24,39,0.30);       /* subtle dark glass */
+          backdrop-filter: blur(6px);
+          -webkit-backdrop-filter: blur(6px);
+          border-radius: 16px;
+          padding: 12px;
+          box-shadow: 0 6px 18px rgba(0,0,0,0.25);
+          border: 1px solid rgba(255,255,255,0.18);
+        }}
+        /* Dataframes */
+        div[data-testid="stDataFrameContainer"] {{
+          background: rgba(17,24,39,0.24);
+          backdrop-filter: blur(6px);
+          -webkit-backdrop-filter: blur(6px);
+          border-radius: 14px;
+          padding: 6px 6px 2px 6px;
+          box-shadow: 0 6px 18px rgba(0,0,0,0.22);
+          border: 1px solid rgba(255,255,255,0.16);
+        }}
+        /* Expanders (filter panel) */
+        details[data-testid="stExpander"] > summary {{
+          background: rgba(17,24,39,0.22);
+          backdrop-filter: blur(4px);
+          -webkit-backdrop-filter: blur(4px);
+          border-radius: 12px;
+        }}
+        details[data-testid="stExpander"] > div[role="region"] {{
+          background: rgba(17,24,39,0.18);
+          backdrop-filter: blur(4px);
+          -webkit-backdrop-filter: blur(4px);
+          border-radius: 12px;
         }}
         </style>
         """, unsafe_allow_html=True)
     except Exception as e:
         st.warning(f"Background image not set. ({e})")
 
-set_background("energy.webp", opacity=0.30)
+set_background("energy.webp", opacity=0.32)
 
 # ========== HEADER (ONLY your logo, centered & contained) ==========
 def brand_banner(image_path: str):
@@ -109,7 +140,7 @@ def brand_banner(image_path: str):
     except Exception:
         st.markdown('<div class="sticky-header"><h2 style="margin:0;color:#fff">LAFRICA</h2></div>', unsafe_allow_html=True)
 
-brand_banner("logo new 2.png")  # <- ONLY this shows at the top
+brand_banner("logo new 2.png")  # top banner only
 
 # ========== FILES ==========
 OVERVIEW_FILE = "LAfrica_Group_Gantt_Chart_2024_2025.xlsx"
@@ -230,7 +261,7 @@ def apply_filters_inline(df, key_prefix=""):
 
     return out
 
-# ---------- Plotly styling helper (transparent background) ----------
+# ---------- Plotly styling helper (transparent plot area; our CSS supplies the blur "glass") ----------
 def style_fig(fig, title=None):
     fig.update_layout(
         template="plotly_white",
@@ -238,8 +269,8 @@ def style_fig(fig, title=None):
         title_font=dict(size=26, color="#f1f5f9"),
         font=dict(size=18, color="#f1f5f9"),
         legend=dict(font=dict(size=16, color="#f1f5f9")),
-        paper_bgcolor='rgba(0,0,0,0)',   # <-- transparent
-        plot_bgcolor='rgba(0,0,0,0)'     # <-- transparent
+        paper_bgcolor='rgba(0,0,0,0)',   # transparent so the glass container shows
+        plot_bgcolor='rgba(0,0,0,0)'
     )
     return fig
 
