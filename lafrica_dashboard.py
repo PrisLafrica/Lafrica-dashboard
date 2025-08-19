@@ -1,18 +1,18 @@
-# LAFRICA Dashboard (banner maxed, charts on blurred glass)
+# LAFRICA Dashboard (Energy Gantt enriched with Master hover details)
 import streamlit as st 
 import pandas as pd
 import plotly.express as px
 from datetime import datetime, timedelta
-from PIL import Image
 from io import BytesIO
 import base64
 from pathlib import Path
+import numpy as np
 
 # ========== PAGE CONFIG ==========
 st.set_page_config(layout="wide", page_title="LAFRICA Dashboard")
 
 # ========== FULL-PAGE BACKGROUND ==========
-def set_background(image_path: str, opacity: float = 0.30):
+def set_background(image_path: str, opacity: float = 0.32):
     try:
         img_bytes = Path(image_path).read_bytes()
         encoded = base64.b64encode(img_bytes).decode()
@@ -30,89 +30,40 @@ def set_background(image_path: str, opacity: float = 0.30):
         }}
         [data-testid="stAppViewContainer"] > .main {{ position: relative; z-index: 1; }}
 
-        /* ============= TYPOGRAPHY ============= */
         html, body, [data-testid="stAppViewContainer"] .main {{ font-size: 20px; }}
         h1 {{ font-size: 2.8rem !important; }}
         h2 {{ font-size: 2.1rem !important; }}
         h3 {{ font-size: 1.5rem !important; }}
 
-        /* Tabs */
         div[role="tablist"] button p {{ font-size: 1.25rem !important; font-weight: 700; }}
         div[role="tablist"] button {{ padding: 12px 20px !important; }}
 
-        /* Metrics */
         [data-testid="stMetricLabel"] {{ font-size: 1.15rem !important; }}
         [data-testid="stMetricValue"] {{ font-size: 2.6rem !important; }}
 
-        /* Dataframes */
-        .stDataFrame div {{ font-size: 17px; }}
-
-        /* Generic cards */
-        .card {{
-          border:1px solid #ffffff55; border-radius:14px; padding:20px;
-          background: rgba(255,255,255,0.92); backdrop-filter: blur(2px);
-        }}
-        .highlight {{ background:#f9fafb; border:1px dashed #e5e7eb; border-radius:10px; padding:12px; }}
-
-        /* ============= MAXED, NON-CROPPED BANNER ============= */
-        .sticky-header {{
-          position: sticky; top: 0; z-index: 999;
-          background: transparent; padding: 8px 0 6px 0;
-        }}
+        .sticky-header {{ position: sticky; top: 0; z-index: 999; background: transparent; padding: 8px 0 6px; }}
         .brand-wrap {{ width: 100%; display: flex; justify-content: center; }}
         .brand-banner {{
-          /* Make it as big as possible without cropping, and responsive */
           width: min(98vw, 1600px);
           height: clamp(110px, 16vw, 220px);
-          border-radius: 16px;
-          overflow: hidden;
+          border-radius: 16px; overflow: hidden;
           box-shadow: 0 10px 28px rgba(0,0,0,0.28);
           background: rgba(0,0,0,0.18);
-          display:flex; align-items:center; justify-content:center;
-          padding: 6px 12px;
+          display:flex; align-items:center; justify-content:center; padding: 6px 12px;
         }}
-        .brand-banner img {{
-          max-height: 100%;
-          max-width: 100%;
-          width: auto; height: auto;
-          object-fit: contain;   /* never crop */
-          display: block;
-        }}
+        .brand-banner img {{ max-height: 100%; max-width: 100%; width: auto; height: auto; object-fit: contain; }}
 
-        /* ============= "Glass" backdrop for charts & tables ============= */
-        /* Plotly charts */
+        /* "Glass" containers so charts/tables pop on the bg */
         div[data-testid="stPlotlyChart"] {{
-          background: rgba(17,24,39,0.30);       /* subtle dark glass */
-          backdrop-filter: blur(6px);
-          -webkit-backdrop-filter: blur(6px);
-          border-radius: 16px;
-          padding: 12px;
-          box-shadow: 0 6px 18px rgba(0,0,0,0.25);
-          border: 1px solid rgba(255,255,255,0.18);
+          background: rgba(17,24,39,0.30); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+          border-radius: 16px; padding: 12px; box-shadow: 0 6px 18px rgba(0,0,0,0.25); border: 1px solid rgba(255,255,255,0.18);
         }}
-        /* Dataframes */
         div[data-testid="stDataFrameContainer"] {{
-          background: rgba(17,24,39,0.24);
-          backdrop-filter: blur(6px);
-          -webkit-backdrop-filter: blur(6px);
-          border-radius: 14px;
-          padding: 6px 6px 2px 6px;
-          box-shadow: 0 6px 18px rgba(0,0,0,0.22);
-          border: 1px solid rgba(255,255,255,0.16);
+          background: rgba(17,24,39,0.24); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+          border-radius: 14px; padding: 6px 6px 2px; box-shadow: 0 6px 18px rgba(0,0,0,0.22); border: 1px solid rgba(255,255,255,0.16);
         }}
-        /* Expanders (filter panel) */
-        details[data-testid="stExpander"] > summary {{
-          background: rgba(17,24,39,0.22);
-          backdrop-filter: blur(4px);
-          -webkit-backdrop-filter: blur(4px);
-          border-radius: 12px;
-        }}
-        details[data-testid="stExpander"] > div[role="region"] {{
-          background: rgba(17,24,39,0.18);
-          backdrop-filter: blur(4px);
-          -webkit-backdrop-filter: blur(4px);
-          border-radius: 12px;
-        }}
+        details[data-testid="stExpander"] > summary {{ background: rgba(17,24,39,0.22); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); border-radius: 12px; }}
+        details[data-testid="stExpander"] > div[role="region"] {{ background: rgba(17,24,39,0.18); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); border-radius: 12px; }}
         </style>
         """, unsafe_allow_html=True)
     except Exception as e:
@@ -120,7 +71,7 @@ def set_background(image_path: str, opacity: float = 0.30):
 
 set_background("energy.webp", opacity=0.32)
 
-# ========== HEADER (ONLY your logo, centered & contained) ==========
+# ========== HEADER ==========
 def brand_banner(image_path: str):
     try:
         img_bytes = Path(image_path).read_bytes()
@@ -140,11 +91,11 @@ def brand_banner(image_path: str):
     except Exception:
         st.markdown('<div class="sticky-header"><h2 style="margin:0;color:#fff">LAFRICA</h2></div>', unsafe_allow_html=True)
 
-brand_banner("logo new 2.png")  # top banner only
+brand_banner("logo new 2.png")
 
 # ========== FILES ==========
 OVERVIEW_FILE = "LAfrica_Group_Gantt_Chart_2024_2025.xlsx"
-MASTER_FILE = "MASTER_SCHEDULE_Final_With_Priority.xlsx"
+MASTER_FILE   = "MASTER_SCHEDULE_Final_With_Priority.xlsx"  # keep your current name
 
 # ========== HELPERS ==========
 def coerce_dates(df, cols):
@@ -186,12 +137,15 @@ def load_overview(path: str):
 
 @st.cache_data
 def load_master(path: str):
+    # Reads the "Master" sheet; change if your sheet is named differently
     try:
         df = pd.read_excel(path, sheet_name="Master")
-        df = coerce_dates(df, ["Start Date","Finish Date"])
-        return df
     except Exception:
-        return pd.DataFrame()
+        # fallback: first sheet
+        book = pd.read_excel(path, sheet_name=None)
+        df = next(iter(book.values())) if book else pd.DataFrame()
+    df = coerce_dates(df, ["Start Date","Finish Date","End Date"])
+    return df
 
 def pick_sector_column(df):
     for cand in ["Sector","Department","Division","Business Unit"]:
@@ -261,7 +215,7 @@ def apply_filters_inline(df, key_prefix=""):
 
     return out
 
-# ---------- Plotly styling helper (transparent plot area; our CSS supplies the blur "glass") ----------
+# ---------- Plotly styling helper ----------
 def style_fig(fig, title=None):
     fig.update_layout(
         template="plotly_white",
@@ -269,10 +223,108 @@ def style_fig(fig, title=None):
         title_font=dict(size=26, color="#f1f5f9"),
         font=dict(size=18, color="#f1f5f9"),
         legend=dict(font=dict(size=16, color="#f1f5f9")),
-        paper_bgcolor='rgba(0,0,0,0)',   # transparent so the glass container shows
+        paper_bgcolor='rgba(0,0,0,0)',
         plot_bgcolor='rgba(0,0,0,0)'
     )
     return fig
+
+# ========== NEW: Master ↔ Overview merge for Energy Gantt ==========
+def _normalize_key(s: pd.Series) -> pd.Series:
+    return s.astype(str).str.strip().str.lower()
+
+def _make_task_key(df: pd.DataFrame) -> pd.Series:
+    # Prefer Sub Task if present, else Task, else first col
+    choice = None
+    for c in ["Sub Task","Sub-Task","Subtask","Task","Activity","Item"]:
+        if c in df.columns:
+            choice = c; break
+    if choice is None:
+        choice = df.columns[0]
+    return _normalize_key(df[choice])
+
+def merge_overview_master_for_sector(df_overview_sector: pd.DataFrame,
+                                     df_master_sector: pd.DataFrame) -> pd.DataFrame:
+    if df_overview_sector is None: return pd.DataFrame()
+    o = df_overview_sector.copy()
+    o["__task_key"] = _make_task_key(o)
+
+    if df_master_sector is None or df_master_sector.empty:
+        m = pd.DataFrame(columns=["__task_key"])
+    else:
+        m = df_master_sector.copy()
+        m["__task_key"] = _make_task_key(m)
+
+    # Columns we want to bring from master (only if they exist)
+    master_cols_priority = [
+        "Owner","Team","Department","Region","Status","Priority","Milestone",
+        "Progress","Progress %","Percent Complete","Dependencies","Notes","Description"
+    ]
+    master_date_cols = ["Start Date","Finish Date","End Date"]
+
+    cols_from_master = [c for c in master_cols_priority + master_date_cols if c in m.columns]
+    m_small = m[["__task_key"] + cols_from_master] if cols_from_master else m[["__task_key"]]
+
+    merged = o.merge(m_small, on="__task_key", how="left", suffixes=(""," (M)"))
+
+    # Choose dates: prefer Overview's dates; if missing, use Master's
+    if "Start Date" not in merged.columns and "Start Date (M)" in merged.columns:
+        merged.rename(columns={"Start Date (M)":"Start Date"}, inplace=True)
+    else:
+        if "Start Date" in merged.columns and "Start Date (M)" in merged.columns:
+            merged["Start Date"] = merged["Start Date"].fillna(merged["Start Date (M)"])
+
+    # Final/Finish/End
+    end_col = None
+    if "End Date" in merged.columns: end_col = "End Date"
+    if "Finish Date" in merged.columns: end_col = "Finish Date"
+    if end_col is None and "Finish Date (M)" in merged.columns:
+        merged["Finish Date"] = merged["Finish Date (M)"]; end_col = "Finish Date"
+    if end_col is None and "End Date (M)" in merged.columns:
+        merged["End Date"] = merged["End Date (M)"]; end_col = "End Date"
+
+    # Human-readable task label (Sub Task > Task)
+    label_col = next((c for c in ["Sub Task","Sub-Task","Subtask","Task","Activity","Item"] if c in merged.columns), None)
+    if label_col is None:
+        label_col = merged.columns[0]
+    merged["__label"] = merged[label_col].astype(str)
+
+    # Build a rich tooltip text from available fields
+    def fmt_dt(x):
+        try:
+            return pd.to_datetime(x).strftime("%Y-%m-%d")
+        except Exception:
+            return str(x) if pd.notna(x) else "—"
+
+    def row_tooltip(r):
+        sdate = fmt_dt(r.get("Start Date"))
+        fdate = fmt_dt(r.get("Finish Date") if "Finish Date" in merged.columns else r.get("End Date"))
+        pieces = [
+            f"<b>{r.get('__label','Task')}</b>",
+            f"🗓 {sdate} → {fdate}",
+        ]
+        for k in ["Status","Priority","Owner","Team","Department","Region","Milestone","Dependencies","Notes","Description"]:
+            if k in merged.columns:
+                val = r.get(k)
+                if pd.notna(val) and str(val).strip() != "":
+                    pieces.append(f"<b>{k}:</b> {val}")
+        # Progress fields
+        if "Progress" in merged.columns and pd.notna(r.get("Progress")):
+            pieces.append(f"<b>Progress:</b> {r.get('Progress')}")
+        for k in ["Progress %","Percent Complete"]:
+            if k in merged.columns and pd.notna(r.get(k)):
+                pct = r.get(k)
+                try:
+                    pct = float(pct)
+                    if pct <= 1.5: pct *= 100
+                    pct = f"{pct:.0f}%"
+                except Exception:
+                    pct = str(pct)
+                pieces.append(f"<b>Progress:</b> {pct}")
+                break
+        return "<br>".join(pieces)
+
+    merged["__tooltip"] = merged.apply(row_tooltip, axis=1)
+    return merged
 
 def status_pie(df, title="Project Status Breakdown"):
     if df is None or df.empty or "Status" not in df.columns:
@@ -304,7 +356,7 @@ def weekly_starts_finishes(df, title="Weekly Starts & Finishes"):
     style_fig(fig)
     st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
-def gantt_chart(df, start_col="Start Date", end_col=None, task_col="Task", color_col="Priority"):
+def gantt_chart_basic(df, start_col="Start Date", end_col=None, task_col="Task", color_col="Priority"):
     if df is None or df.empty: st.info("No data for timeline."); return
     if start_col not in df.columns: st.info(f"Gantt needs '{start_col}'."); return
     end_col = end_col or ("Finish Date" if "Finish Date" in df.columns else ("End Date" if "End Date" in df.columns else None))
@@ -317,6 +369,37 @@ def gantt_chart(df, start_col="Start Date", end_col=None, task_col="Task", color
         st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
     except Exception as e:
         st.warning(f"Could not render Gantt: {e}")
+
+def gantt_chart_energy_enriched(df_overview_sector, df_master_sector):
+    """Energy-only: merged, with custom rich hover from Master + Overview."""
+    merged = merge_overview_master_for_sector(df_overview_sector, df_master_sector)
+    if merged.empty:
+        st.info("No Energy data for timeline."); return
+
+    # Choose end col
+    end_col = "Finish Date" if "Finish Date" in merged.columns else ("End Date" if "End Date" in merged.columns else None)
+    if end_col is None or "Start Date" not in merged.columns:
+        st.info("Energy Gantt requires Start/Finish (or End) dates."); return
+
+    try:
+        fig = px.timeline(
+            merged,
+            x_start="Start Date",
+            x_end=end_col,
+            y="__label",
+            color="Priority" if "Priority" in merged.columns else None,
+            title="Energy Timeline (with Master details)"
+        )
+        fig.update_yaxes(autorange="reversed")
+        # Attach our pre-built HTML tooltip
+        fig.update_traces(
+            customdata=np.stack(merged["__tooltip"].astype(str).values),
+            hovertemplate="%{customdata}"
+        )
+        style_fig(fig)
+        st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    except Exception as e:
+        st.warning(f"Could not render Energy timeline: {e}")
 
 def group_bar(df, by="Team", title_prefix="Tasks by "):
     if df is None or df.empty or by not in df.columns:
@@ -379,11 +462,11 @@ def burndown_from_master(df_master_sector, title="Burndown (Planned vs Actual)")
     st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
 # ========== LOAD DATA ==========
-sheets = load_sheets(OVERVIEW_FILE)
-df_overview = load_overview(OVERVIEW_FILE)
-df_master = load_master(MASTER_FILE)
-sector_col_overview = pick_sector_column(df_overview)
-sector_col_master = pick_sector_column(df_master)
+sheets       = load_sheets(OVERVIEW_FILE)
+df_overview  = load_overview(OVERVIEW_FILE)
+df_master    = load_master(MASTER_FILE)
+sector_col_o = pick_sector_column(df_overview)
+sector_col_m = pick_sector_column(df_master)
 
 if df_overview.empty:
     st.error("Could not load Overview data.")
@@ -423,7 +506,7 @@ with tabs[0]:
     weekly_starts_finishes(filtered_overall)
 
     st.markdown("### Gantt Timeline (Overview)")
-    gantt_chart(filtered_overall, task_col="Task")
+    gantt_chart_basic(filtered_overall, task_col="Task")
 
     dl_bytes = df_to_excel_bytes(filtered_overall, sheet_name="Overview_Filtered")
     st.download_button(
@@ -435,11 +518,12 @@ with tabs[0]:
     )
 
 # ========== SHARED SECTOR RENDERER ==========
-def render_sector(sector_label: str, pretty_title: str, extra_renderer=None):
+def render_sector(sector_label: str, pretty_title: str, energy_mode=False):
     st.header(pretty_title)
 
-    df_o = filter_by_sector(df_overview, sector_label, sector_col_overview)
-    df_m = filter_by_sector(df_master, sector_label, sector_col_master)
+    df_o = filter_by_sector(df_overview, sector_label, sector_col_o)
+    df_m = filter_by_sector(df_master, sector_label, sector_col_m)
+
     base_for_filters = df_m if not df_m.empty else df_o
     filtered = apply_filters_inline(base_for_filters, key_prefix=sector_label.replace(" ", "_").lower())
 
@@ -460,28 +544,24 @@ def render_sector(sector_label: str, pretty_title: str, extra_renderer=None):
     weekly_starts_finishes(filtered)
 
     st.markdown("### Sector Timeline (Gantt)")
-    gantt_source = df_o if not df_o.empty else filtered
-    gantt_chart(gantt_source, task_col="Task")
+    if energy_mode:
+        # Energy timeline enriched with Master details + rich hover
+        gantt_chart_energy_enriched(df_o, df_m)
+    else:
+        # Other sectors keep the basic Gantt
+        gantt_source = df_o if not df_o.empty else filtered
+        gantt_chart_basic(gantt_source, task_col="Task")
 
     st.markdown("### Grouped View")
     options = [c for c in ["Team","Region","Department"] if c in filtered.columns]
     if options:
-        gcol = st.selectbox(
-            "Group by",
-            options,
-            index=0,
-            key=f"groupby_{sector_label.replace(' ','_').lower()}"
-        )
+        gcol = st.selectbox("Group by", options, index=0, key=f"groupby_{sector_label.replace(' ','_').lower()}")
         group_bar(filtered, by=gcol, title_prefix="Tasks by ")
     else:
         st.info("No Team/Region/Department columns to group.")
 
     st.markdown("### Burndown (Planned vs Actual)")
     burndown_from_master(df_m)
-
-    if callable(extra_renderer):
-        st.markdown("---")
-        extra_renderer(sector_label, sheets)
 
     st.markdown("---")
     progress_list(filtered)
@@ -498,46 +578,8 @@ def render_sector(sector_label: str, pretty_title: str, extra_renderer=None):
         key=f"dl_{sector_label.replace(' ','_').lower()}_filtered"
     )
 
-# ========== ENERGY EXTRA ==========
-def render_energy_extras(sector_label, all_sheets):
-    st.subheader("🔆 PNG Solar – Meeting & Q&A (Aug 2025)")
-    ai_df = None
-    for name in all_sheets.keys():
-        if name.strip().lower() == "action items - png solar":
-            ai_df = all_sheets[name].copy(); break
-    if ai_df is not None and not ai_df.empty:
-        st.markdown("**Action Items**")
-        for col in ["Task","Owner","Due Date","Status","Source"]:
-            if col not in ai_df.columns: ai_df[col] = ""
-        show = ai_df[["Task","Owner","Status","Due Date","Source"]].copy()
-        st.dataframe(show, use_container_width=True, hide_index=True)
-        st.markdown("**Progress (first 10 tasks)**")
-        for i, r in enumerate(ai_df.itertuples(index=False)):
-            if i >= 10: break
-            st.write(f"**{getattr(r,'Task','Task')}** — {getattr(r,'Owner','')}")
-            st.progress(status_progress(str(getattr(r,'Status',''))))
-    else:
-        st.info("No 'Action Items - PNG Solar' sheet found.")
-
-    eo_df = None
-    for name in all_sheets.keys():
-        if name.strip().lower() == "energy overview":
-            eo_df = all_sheets[name].copy(); break
-    if eo_df is not None and not eo_df.empty:
-        tail_rows = eo_df.tail(30)
-        with st.expander("Energy Overview – Recent Notes (tail)", expanded=False):
-            st.dataframe(tail_rows, use_container_width=True, hide_index=True)
-        st.markdown(
-            '<div class="highlight">If your meeting/Q&A notes were appended under '
-            '<em>Energy Overview</em>, they’ll show in the preview above. '
-            'Use the separate "Action Items – PNG Solar" sheet for structured tasks.</div>',
-            unsafe_allow_html=True
-        )
-    else:
-        st.info("Energy Overview sheet not found.")
-
 # ========== SECTOR TABS ==========
-with tabs[1]: render_sector("Energy", "⚡ Energy", extra_renderer=render_energy_extras)
+with tabs[1]: render_sector("Energy", "⚡ Energy", energy_mode=True)
 with tabs[2]: render_sector("Mining", "⛏️ Mining")
 with tabs[3]: render_sector("Logistics", "🚚 Logistics")
 with tabs[4]: render_sector("Agribusiness", "🌾 Agribusiness")
